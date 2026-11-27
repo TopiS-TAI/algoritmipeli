@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Gridbound — Robot mission</title>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Gridbound home">
+          <span class="brand-mark" aria-hidden="true">G</span>
+          <span>gridbound</span>
+        </a>
+        <span class="prototype-tag">PROTOTYPE</span>
+      </header>
+
+      <section class="mission-heading" aria-labelledby="mission-title">
+        <div>
+          <p class="eyebrow">ROBOT MISSION <span aria-hidden="true">/</span> 01</p>
+          <h1 id="mission-title">Plan a route</h1>
+          <p id="mission-description" class="mission-description">Loading mission…</p>
+        </div>
+        <div class="mission-badge" aria-hidden="true">✦ <span>First steps</span></div>
+      </section>
+
+      <section class="workspace" aria-label="Robot programming workspace">
+        <section class="board-panel panel" aria-labelledby="board-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">THE WORLD</p>
+              <h2 id="board-heading">Training grid</h2>
+            </div>
+            <span class="board-size" id="board-size"></span>
+          </div>
+          <div class="board-wrap">
+            <div id="game-board" class="game-board" role="grid" aria-label="Robot game board"></div>
+          </div>
+          <div class="legend" aria-label="Board legend">
+            <span><i class="legend-robot" aria-hidden="true">▲</i> Robot</span>
+            <span><i class="legend-goal" aria-hidden="true">◆</i> Goal</span>
+            <span><i class="legend-wall" aria-hidden="true"></i> Wall</span>
+          </div>
+        </section>
+
+        <section class="program-panel panel" aria-labelledby="program-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YOUR SOLUTION</p>
+              <h2 id="program-heading">Build a program</h2>
+            </div>
+            <span id="step-counter" class="step-counter">0 steps</span>
+          </div>
+
+          <p class="panel-hint">Add commands, then arrange them in the right order.</p>
+
+          <div class="command-picker" aria-label="Available commands">
+            <button class="command-option" type="button" data-add-command="forward">
+              <span class="command-icon" aria-hidden="true">↑</span>
+              <span><strong>Move forward</strong><small>One square ahead</small></span>
+              <span class="add-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="turn-options">
+              <button class="turn-option" type="button" data-add-command="turnLeft">
+                <span aria-hidden="true">↶</span> Turn left
+              </button>
+              <button class="turn-option" type="button" data-add-command="turnRight">
+                <span aria-hidden="true">↷</span> Turn right
+              </button>
+            </div>
+          </div>
+
+          <div class="program-list-heading">
+            <h3>Program</h3>
+            <button id="clear-program" class="text-button" type="button">Clear all</button>
+          </div>
+          <ol id="program-list" class="program-list" aria-label="Program commands"></ol>
+          <p id="empty-program" class="empty-program">Your commands will appear here.</p>
+
+          <div class="run-controls">
+            <button id="run-button" class="button button-primary" type="button">
+              <span aria-hidden="true">▶</span> Run program
+            </button>
+            <button id="step-button" class="button button-secondary" type="button">Step</button>
+            <button id="reset-button" class="button button-secondary" type="button">Reset</button>
+          </div>
+          <p id="game-status" class="game-status" role="status" aria-live="polite">
+            Add a command to get started.
+          </p>
+        </section>
+      </section>
+
+      <footer class="page-footer">
+        <span>Think it through. Then press run.</span>
+        <span>Every great algorithm starts with a first step.</span>
+      </footer>
+    </main>
+    <div id="load-error" class="load-error" role="alert" hidden></div>
+  </body>
+</html>
