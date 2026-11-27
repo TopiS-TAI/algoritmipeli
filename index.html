@@ -39,10 +39,20 @@
           <div class="board-wrap">
             <div id="game-board" class="game-board" role="grid" aria-label="Robot game board"></div>
           </div>
+          <div class="inventory-panel">
+            <div class="inventory-heading">
+              <p class="eyebrow">INVENTORY</p>
+              <span id="inventory-count" class="inventory-count"></span>
+            </div>
+            <div id="inventory-slots" class="inventory-slots" role="list" aria-label="Robot inventory"></div>
+          </div>
           <div class="legend" aria-label="Board legend">
             <span><i class="legend-robot" aria-hidden="true">▲</i> Robot</span>
             <span><i class="legend-goal" aria-hidden="true">◆</i> Goal</span>
             <span><i class="legend-wall" aria-hidden="true"></i> Wall</span>
+            <span><i class="legend-hazard" aria-hidden="true">≈</i> Puddle</span>
+            <span><i class="legend-key" aria-hidden="true">⚿</i> Key</span>
+            <span><i class="legend-lock" aria-hidden="true">▣</i> Lock</span>
           </div>
         </section>
 
@@ -55,41 +65,69 @@
             <span id="step-counter" class="step-counter">0 steps</span>
           </div>
 
-          <p class="panel-hint">Add commands, then arrange them in the right order.</p>
+          <p class="panel-hint">Click or drag commands into your program. Drag a grip to reorder or remove a step.</p>
 
-          <div class="command-picker" aria-label="Available commands">
-            <button class="command-option" type="button" data-add-command="forward">
-              <span class="command-icon" aria-hidden="true">↑</span>
-              <span><strong>Move forward</strong><small>One square ahead</small></span>
-              <span class="add-icon" aria-hidden="true">+</span>
-            </button>
-            <div class="turn-options">
-              <button class="turn-option" type="button" data-add-command="turnLeft">
-                <span aria-hidden="true">↶</span> Turn left
-              </button>
-              <button class="turn-option" type="button" data-add-command="turnRight">
-                <span aria-hidden="true">↷</span> Turn right
-              </button>
+          <div class="program-builder">
+            <div class="command-column">
+              <div id="command-picker" class="command-picker" aria-label="Available commands">
+                <button class="command-option" type="button" data-add-command="forward">
+                  <span class="command-icon" aria-hidden="true">↑</span>
+                  <span><strong>Move forward</strong><small>One square ahead</small></span>
+                  <span class="add-icon" aria-hidden="true">+</span>
+                  <span class="drag-handle command-drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                </button>
+                <div class="turn-options">
+                  <button class="turn-option" type="button" data-add-command="turnLeft">
+                    <span aria-hidden="true">↶</span> Turn left
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                  <button class="turn-option" type="button" data-add-command="turnRight">
+                    <span aria-hidden="true">↷</span> Turn right
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                </div>
+                <div class="turn-options item-options">
+                  <button class="turn-option" type="button" data-add-command="pickUp">
+                    <span aria-hidden="true">＋</span> Pick up
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                  <button class="turn-option" type="button" data-add-command="dropItem">
+                    <span aria-hidden="true">↓</span> Drop item
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                  <button class="turn-option" type="button" data-add-command="useItem">
+                    <span aria-hidden="true">⚿</span> Use item
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="run-controls">
+                <button id="run-button" class="button button-primary" type="button">
+                  <span aria-hidden="true">▶</span> Run program
+                </button>
+                <button id="reset-button" class="button button-secondary" type="button">Reset</button>
+                <button id="step-button" class="button button-secondary" type="button">Step</button>
+              </div>
+              <p id="game-status" class="game-status" role="status" aria-live="polite">
+                Add a command to get started.
+              </p>
+            </div>
+
+            <div class="program-column">
+              <div class="program-list-heading">
+                <h3>Program</h3>
+                <button id="clear-program" class="text-button" type="button">Clear all</button>
+              </div>
+              <div id="program-drop-area" class="program-drop-area">
+                <ol id="program-list" class="program-list" aria-label="Program commands"></ol>
+                <p id="empty-program" class="empty-program">Your commands will appear here.</p>
+              </div>
+              <div id="remove-dropzone" class="remove-dropzone" hidden>
+                <span aria-hidden="true">×</span> Drag a step here to remove it
+              </div>
             </div>
           </div>
-
-          <div class="program-list-heading">
-            <h3>Program</h3>
-            <button id="clear-program" class="text-button" type="button">Clear all</button>
-          </div>
-          <ol id="program-list" class="program-list" aria-label="Program commands"></ol>
-          <p id="empty-program" class="empty-program">Your commands will appear here.</p>
-
-          <div class="run-controls">
-            <button id="run-button" class="button button-primary" type="button">
-              <span aria-hidden="true">▶</span> Run program
-            </button>
-            <button id="step-button" class="button button-secondary" type="button">Step</button>
-            <button id="reset-button" class="button button-secondary" type="button">Reset</button>
-          </div>
-          <p id="game-status" class="game-status" role="status" aria-live="polite">
-            Add a command to get started.
-          </p>
         </section>
       </section>
 

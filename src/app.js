@@ -3,16 +3,24 @@ import { createRobotState, executeCommand, isAtGoal } from "./game.js";
 const COMMANDS = {
   forward: { label: "Move forward", icon: "↑" },
   turnLeft: { label: "Turn left", icon: "↶" },
-  turnRight: { label: "Turn right", icon: "↷" }
+  turnRight: { label: "Turn right", icon: "↷" },
+  pickUp: { label: "Pick up", icon: "+" },
+  dropItem: { label: "Drop item", icon: "↓" },
+  useItem: { label: "Use item", icon: "⚿" }
 };
 const COMMAND_DELAY_MS = 450;
 
 const boardElement = document.querySelector("#game-board");
 const boardSizeElement = document.querySelector("#board-size");
+const inventoryCountElement = document.querySelector("#inventory-count");
+const inventorySlotsElement = document.querySelector("#inventory-slots");
 const missionTitleElement = document.querySelector("#mission-title");
 const missionDescriptionElement = document.querySelector("#mission-description");
+const commandPickerElement = document.querySelector("#command-picker");
 const programListElement = document.querySelector("#program-list");
+const programDropAreaElement = document.querySelector("#program-drop-area");
 const emptyProgramElement = document.querySelector("#empty-program");
+const removeDropzoneElement = document.querySelector("#remove-dropzone");
 const stepCounterElement = document.querySelector("#step-counter");
 const statusElement = document.querySelector("#game-status");
 const runButton = document.querySelector("#run-button");
@@ -26,7 +34,10 @@ let robot;
 let program = [];
 let currentStep = 0;
 let isRunning = false;
+let executionStopped = false;
 let runTimer;
+let dragSession;
+let suppressClickCommand;
 
 function setStatus(message, state = "neutral") {
   statusElement.textContent = message;
@@ -57,15 +68,25 @@ function renderBoard() {
       const isGoal = world.goal.x === x && world.goal.y === y;
       const isStart = world.start.x === x && world.start.y === y;
       const isWall = wallPositions.has(`${x},${y}`);
+      const isHazard = world.hazards.some((hazard) => hazard.x === x && hazard.y === y);
+      const item = robot.items.find((candidate) => candidate.x === x && candidate.y === y);
+      const lock = world.locks.find((candidate) => candidate.x === x && candidate.y === y);
+      const isLocked = lock && !robot.openLocks.includes(lock.id);
       const labels = [];
       if (isStart) labels.push("Start");
       if (isRobot) labels.push("Robot");
       if (isGoal) labels.push("Goal");
       if (isWall) labels.push("Wall");
+      if (isHazard) labels.push("Puddle");
+      if (item) labels.push(item.name);
+      if (isLocked) labels.push("Locked");
       const cell = createCell(labels.length ? labels.join(", ") : "Empty square", [
         isStart && "cell-start",
         isGoal && "cell-goal",
         isWall && "cell-wall",
+        isHazard && "cell-hazard",
+        item && "cell-item",
+        isLocked && "cell-lock",
         isRobot && "cell-robot"
       ].filter(Boolean).join(" "));
 
@@ -77,23 +98,47 @@ function renderBoard() {
         const rotation = { north: 0, east: 90, south: 180, west: 270 }[robot.direction];
         robotIcon.style.transform = `rotate(${rotation}deg)`;
         cell.append(robotIcon);
-      } else if (isGoal) {
-        const goalIcon = document.createElement("span");
-        goalIcon.className = "goal-icon";
-        goalIcon.setAttribute("aria-hidden", "true");
-        goalIcon.textContent = "◆";
-        cell.append(goalIcon);
       } else if (isWall) {
         const wallIcon = document.createElement("span");
         wallIcon.className = "wall-icon";
         wallIcon.setAttribute("aria-hidden", "true");
         wallIcon.textContent = "▧";
         cell.append(wallIcon);
+      } else if (item) {
+        appendCellIcon(cell, "key-icon", "⚿");
+      } else if (isLocked) {
+        appendCellIcon(cell, "lock-icon", "▣");
+      } else if (isHazard) {
+        appendCellIcon(cell, "hazard-icon", "≈");
+      } else if (isGoal) {
+        appendCellIcon(cell, "goal-icon", "◆");
       }
 
       row.append(cell);
     }
     boardElement.append(row);
+  }
+  renderInventory();
+}
+
+function appendCellIcon(cell, className, text) {
+  const icon = document.createElement("span");
+  icon.className = className;
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = text;
+  cell.append(icon);
+}
+
+function renderInventory() {
+  inventorySlotsElement.replaceChildren();
+  inventoryCountElement.textContent = `${robot.inventory.length}/${world.inventorySlots} slots`;
+  for (let index = 0; index < world.inventorySlots; index += 1) {
+    const item = robot.inventory[index];
+    const slot = document.createElement("span");
+    slot.className = `inventory-slot${item ? " inventory-slot-filled" : ""}`;
+    slot.setAttribute("role", "listitem");
+    slot.textContent = item ? `⚿ ${item.name}` : "Empty";
+    inventorySlotsElement.append(slot);
   }
 }
 
@@ -102,6 +147,14 @@ function renderProgram() {
   program.forEach((command, index) => {
     const item = document.createElement("li");
     item.className = "program-item";
+    item.dataset.index = index;
+
+    const dragHandle = document.createElement("span");
+    dragHandle.className = "drag-handle program-drag-handle";
+    dragHandle.dataset.dragHandle = "";
+    dragHandle.title = "Drag to reorder";
+    dragHandle.setAttribute("aria-hidden", "true");
+    dragHandle.textContent = "⠿";
 
     const icon = document.createElement("span");
     icon.className = "program-item-icon";
@@ -111,7 +164,7 @@ function renderProgram() {
     const label = document.createElement("span");
     label.className = "program-item-label";
     label.textContent = COMMANDS[command].label;
-    item.append(icon, label);
+    item.append(dragHandle, icon, label);
 
     const moveUpButton = createItemButton("↑", "Move command up", index, "up");
     moveUpButton.disabled = isRunning || index === 0;
@@ -129,6 +182,7 @@ function renderProgram() {
   });
 
   emptyProgramElement.classList.toggle("visible", program.length === 0);
+  removeDropzoneElement.hidden = program.length === 0;
   stepCounterElement.textContent = `${program.length} ${program.length === 1 ? "step" : "steps"}`;
   clearButton.disabled = isRunning || program.length === 0;
   updateControlState();
@@ -147,7 +201,8 @@ function createItemButton(text, label, index, action) {
 
 function updateControlState() {
   runButton.disabled = isRunning || program.length === 0;
-  stepButton.disabled = isRunning || currentStep >= program.length || isAtGoal(robot, world.goal);
+  stepButton.disabled = isRunning || executionStopped || currentStep >= program.length
+    || isAtGoal(robot, world.goal);
   resetButton.disabled = isRunning || (currentStep === 0 && robot.x === world.start.x
     && robot.y === world.start.y && robot.direction === world.start.direction);
   document.querySelectorAll("[data-add-command]").forEach((button) => {
@@ -161,8 +216,13 @@ function updateBoardAndControls() {
 }
 
 function addCommand(command) {
+  insertCommand(command, program.length);
+}
+
+function insertCommand(command, index) {
   if (isRunning) return;
-  program.push(command);
+  if (executionStopped || currentStep > 0) resetRobot();
+  program.splice(Math.max(0, Math.min(index, program.length)), 0, command);
   renderProgram();
   setStatus("Command added. Arrange your steps, then run the program.");
 }
@@ -170,6 +230,7 @@ function addCommand(command) {
 function resetRobot() {
   robot = createRobotState(world);
   currentStep = 0;
+  executionStopped = false;
   renderBoard();
   renderProgram();
   setStatus("Robot reset. Your program is ready to run.");
@@ -184,10 +245,11 @@ function applyNextCommand() {
   const result = executeCommand(robot, command, world);
   robot = result.robot;
   currentStep += 1;
+  executionStopped = result.stopped;
   updateBoardAndControls();
 
-  if (result.blocked) {
-    setStatus(`Step ${currentStep}: the robot is blocked. Try a different route.`, "error");
+  if (result.stopped) {
+    setStatus(`Step ${currentStep}: ${result.message}`, "error");
     return false;
   }
   if (isAtGoal(robot, world.goal)) {
@@ -195,17 +257,19 @@ function applyNextCommand() {
     return false;
   }
   if (currentStep === program.length) {
-    setStatus("Program finished. The robot has not reached the goal yet.", "error");
+    setStatus(result.message
+      ? `${result.message} Program finished before reaching the goal.`
+      : "Program finished. The robot has not reached the goal yet.", "error");
     return false;
   }
 
-  setStatus(`Step ${currentStep} of ${program.length} complete.`);
+  setStatus(result.message || `Step ${currentStep} of ${program.length} complete.`);
   return true;
 }
 
 function runProgram() {
   if (isRunning || program.length === 0) return;
-  if (currentStep >= program.length || isAtGoal(robot, world.goal)) {
+  if (executionStopped || currentStep >= program.length || isAtGoal(robot, world.goal)) {
     resetRobot();
   }
 
@@ -235,6 +299,7 @@ function handleProgramAction(event) {
   if (action === "remove") {
     program.splice(index, 1);
     currentStep = 0;
+    executionStopped = false;
     robot = createRobotState(world);
     setStatus("Command removed. The robot has been reset.");
   } else {
@@ -242,6 +307,7 @@ function handleProgramAction(event) {
     if (targetIndex < 0 || targetIndex >= program.length) return;
     [program[index], program[targetIndex]] = [program[targetIndex], program[index]];
     currentStep = 0;
+    executionStopped = false;
     robot = createRobotState(world);
     setStatus("Program order changed. The robot has been reset.");
   }
@@ -249,17 +315,201 @@ function handleProgramAction(event) {
   renderProgram();
 }
 
+function handleDragPointerDown(event) {
+  const handle = event.target.closest("[data-drag-handle]");
+  if (!handle || isRunning || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
+    return;
+  }
+
+  const paletteCommand = handle.closest("[data-add-command]");
+  const programItem = handle.closest(".program-item");
+  if (!paletteCommand && !programItem) return;
+
+  dragSession = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    x: event.clientX,
+    y: event.clientY,
+    origin: paletteCommand ? "palette" : "program",
+    command: paletteCommand ? paletteCommand.dataset.addCommand : program[Number(programItem.dataset.index)],
+    index: programItem ? Number(programItem.dataset.index) : -1,
+    element: paletteCommand || programItem,
+    started: false,
+    dropTarget: null,
+    ghost: null
+  };
+}
+
+function getDragDropTarget(event, session) {
+  const target = document.elementFromPoint(event.clientX, event.clientY);
+  if (!target) return null;
+
+  const removeZone = target.closest("#remove-dropzone");
+  const commandPicker = target.closest("#command-picker");
+  if (session.origin === "program" && (removeZone || commandPicker)) {
+    return { type: "remove", element: removeZone || commandPicker };
+  }
+
+  const dropArea = target.closest("#program-drop-area");
+  if (!dropArea) return null;
+
+  const item = target.closest(".program-item");
+  if (!item) return { type: "program", index: program.length };
+
+  const itemIndex = Number(item.dataset.index);
+  const bounds = item.getBoundingClientRect();
+  const after = event.clientY >= bounds.top + bounds.height / 2;
+  return {
+    type: "program",
+    index: itemIndex + (after ? 1 : 0),
+    item,
+    position: after ? "after" : "before"
+  };
+}
+
+function clearDragHighlights() {
+  programDropAreaElement.classList.remove("drop-target");
+  commandPickerElement.classList.remove("drop-target");
+  removeDropzoneElement.classList.remove("drop-target");
+  programListElement.querySelectorAll(".drop-before, .drop-after").forEach((item) => {
+    item.classList.remove("drop-before", "drop-after");
+  });
+}
+
+function updateDragDropTarget(event, session) {
+  clearDragHighlights();
+  session.dropTarget = getDragDropTarget(event, session);
+  if (!session.dropTarget) return;
+
+  if (session.dropTarget.type === "remove") {
+    session.dropTarget.element.classList.add("drop-target");
+  } else {
+    programDropAreaElement.classList.add("drop-target");
+    if (session.dropTarget.item) {
+      session.dropTarget.item.classList.add(`drop-${session.dropTarget.position}`);
+    }
+  }
+}
+
+function handleDragPointerMove(event) {
+  const session = dragSession;
+  if (!session || event.pointerId !== session.pointerId) return;
+
+  session.x = event.clientX;
+  session.y = event.clientY;
+  if (!session.started) {
+    const distance = Math.hypot(session.x - session.startX, session.y - session.startY);
+    if (distance < 8) return;
+
+    session.started = true;
+    session.element.classList.add("dragging");
+    session.ghost = document.createElement("div");
+    session.ghost.className = "drag-preview";
+    session.ghost.textContent = COMMANDS[session.command].label;
+    document.body.append(session.ghost);
+  }
+
+  event.preventDefault();
+  session.ghost.style.transform = `translate(${session.x + 12}px, ${session.y + 12}px)`;
+  updateDragDropTarget(event, session);
+}
+
+function finishDrag(event, cancelled = false) {
+  const session = dragSession;
+  if (!session || event.pointerId !== session.pointerId) return;
+
+  if (session.started && !cancelled) {
+    updateDragDropTarget(event, session);
+    applyDragDrop(session);
+    if (session.origin === "palette") {
+      suppressClickCommand = session.command;
+      window.setTimeout(() => {
+        suppressClickCommand = null;
+      }, 0);
+    }
+  }
+
+  session.element.classList.remove("dragging");
+  if (session.ghost) session.ghost.remove();
+  clearDragHighlights();
+  dragSession = null;
+}
+
+function applyDragDrop(session) {
+  const target = session.dropTarget;
+  if (!target) return;
+
+  if (target.type === "remove") {
+    if (session.origin !== "program") return;
+    program.splice(session.index, 1);
+    resetRobot();
+    setStatus("Command removed from the program.");
+    return;
+  }
+
+  if (session.origin === "palette") {
+    insertCommand(session.command, target.index);
+    return;
+  }
+
+  const [command] = program.splice(session.index, 1);
+  const destination = target.index > session.index ? target.index - 1 : target.index;
+  if (destination === session.index) {
+    program.splice(session.index, 0, command);
+    return;
+  }
+  program.splice(destination, 0, command);
+  resetRobot();
+  setStatus("Program order changed. The robot has been reset.");
+}
+
+function suppressDraggedCommandClick(event) {
+  if (!suppressClickCommand) return;
+  const commandButton = event.target.closest("[data-add-command]");
+  if (commandButton?.dataset.addCommand === suppressClickCommand) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  suppressClickCommand = null;
+}
+
 function validateWorld(data) {
+  if (!data || typeof data !== "object") {
+    throw new Error("The mission file must contain a world object.");
+  }
+  if (data.hazards === undefined) data.hazards = [];
+  if (data.items === undefined) data.items = [];
+  if (data.locks === undefined) data.locks = [];
+  if (data.inventorySlots === undefined) data.inventorySlots = 1;
+
   const validDirection = ["north", "east", "south", "west"].includes(data.start?.direction);
   const isInBounds = (point) => Number.isInteger(point?.x) && Number.isInteger(point?.y)
     && point.x >= 0 && point.x < data.width && point.y >= 0 && point.y < data.height;
   if (!Number.isInteger(data.width) || !Number.isInteger(data.height) || data.width < 1
       || data.height < 1 || !isInBounds(data.start) || !validDirection || !isInBounds(data.goal)
-      || !Array.isArray(data.walls)) {
+      || !Array.isArray(data.walls) || !Array.isArray(data.hazards)
+      || !Array.isArray(data.items) || !Array.isArray(data.locks)
+      || !Number.isInteger(data.inventorySlots) || data.inventorySlots < 1) {
     throw new Error("The mission file has an invalid world definition.");
   }
-  if (data.walls.some((wall) => !isInBounds(wall))) {
-    throw new Error("The mission file contains a wall outside the game board.");
+  if (data.walls.some((wall) => !isInBounds(wall))
+      || data.hazards.some((hazard) => !isInBounds(hazard))
+      || data.items.some((item) => !isInBounds(item) || typeof item.id !== "string"
+        || typeof item.name !== "string" || item.type !== "key" || typeof item.keyId !== "string")
+      || data.locks.some((lock) => !isInBounds(lock) || typeof lock.id !== "string"
+        || typeof lock.keyId !== "string")) {
+    throw new Error("The mission file contains an invalid tile, item, or lock.");
+  }
+  const ids = [...data.items, ...data.locks].map((entry) => entry.id);
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Every mission item and lock must have a unique id.");
+  }
+  const wallPositions = new Set(data.walls.map(({ x, y }) => `${x},${y}`));
+  if (data.hazards.some(({ x, y }) => wallPositions.has(`${x},${y}`))
+      || data.items.some(({ x, y }) => wallPositions.has(`${x},${y}`))
+      || data.locks.some(({ x, y }) => wallPositions.has(`${x},${y}`))) {
+    throw new Error("Walls cannot overlap puddles, items, or locks.");
   }
   return data;
 }
@@ -280,6 +530,11 @@ async function start() {
   document.querySelectorAll("[data-add-command]").forEach((button) => {
     button.addEventListener("click", () => addCommand(button.dataset.addCommand));
   });
+  document.addEventListener("pointerdown", handleDragPointerDown);
+  document.addEventListener("pointermove", handleDragPointerMove);
+  document.addEventListener("pointerup", finishDrag);
+  document.addEventListener("pointercancel", (event) => finishDrag(event, true));
+  document.addEventListener("click", suppressDraggedCommandClick, true);
   programListElement.addEventListener("click", handleProgramAction);
   clearButton.addEventListener("click", () => {
     if (isRunning) return;

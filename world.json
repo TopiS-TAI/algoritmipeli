@@ -1,22 +1,32 @@
 {
   "id": "first-route",
   "title": "Plan a route",
-  "description": "Program the robot to reach the goal. The robot starts facing east.",
-  "width": 6,
-  "height": 5,
+  "description": "Pick up the red key, avoid the puddle, then unlock the goal.",
+  "width": 12,
+  "height": 12,
   "start": {
     "x": 0,
-    "y": 4,
+    "y": 2,
     "direction": "east"
   },
   "goal": {
-    "x": 5,
+    "x": 3,
     "y": 0
   },
+  "inventorySlots": 1,
   "walls": [
     { "x": 1, "y": 1 },
     { "x": 3, "y": 1 },
     { "x": 2, "y": 2 },
-    { "x": 4, "y": 3 }
+    { "x": 3, "y": 2 }
+  ],
+  "hazards": [
+    { "x": 1, "y": 2 }
+  ],
+  "items": [
+    { "id": "red-key", "type": "key", "name": "Red key", "keyId": "red", "x": 0, "y": 3 }
+  ],
+  "locks": [
+    { "id": "goal-lock", "keyId": "red", "x": 3, "y": 0 }
   ]
 }
