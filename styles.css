@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  font-family: "Segoe UI", sans-serif;
+  font-family: Roboto, sans-serif;
   color: #17213a;
   background: #f5f7fb;
   font-synthesis: none;
@@ -11,6 +11,54 @@
   --purple: #6656e8;
   --purple-dark: #5142d2;
   --mint: #d7f4e8;
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Roboto;
+    font-style: normal;
+    font-weight: 400;
+    src: url('./assets/Roboto-VariableFont_wdth\,wght.ttf')
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Roboto;
+    font-style: normal;
+    font-weight: 700;
+    src: url('./assets/Roboto-VariableFont_wdth\,wght.ttf')
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Roboto;
+    font-style: italic;
+    font-weight: 400;
+    src: url('./assets/Roboto-Italic-VariableFont_wdth\,wght.ttf')
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Roboto;
+    font-style: italic;
+    font-weight: 700;
+    src: url('./assets/Roboto-Italic-VariableFont_wdth\,wght.ttf')
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Montserrat;
+    font-style: normal;
+    font-weight: 800;
+    src: url('./assets/Montserrat-VariableFont_wght.ttf')
+}
+
+@font-face {
+    font-display: swap;
+    font-family: Montserrat;
+    font-style: italic;
+    font-weight: 800;
+    src: url('./assets/Montserrat-Italic-VariableFont_wght.ttf')
 }
 
 * {
@@ -24,6 +72,10 @@ body {
   background:
     radial-gradient(ellipse at 87% 3%, #e9e7ff 0, transparent 25rem),
     #f5f7fb;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: Montserrat, sans-serif;
 }
 
 button {
@@ -112,7 +164,6 @@ p {
 
 h1,
 h2 {
-  font-family: "Segoe UI", sans-serif;
   letter-spacing: -0.7px;
 }
 
