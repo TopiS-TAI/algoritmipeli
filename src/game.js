@@ -15,7 +15,8 @@ export function createRobotState(world) {
     ...world.start,
     inventory: [],
     items: world.items.map((item) => ({ ...item })),
-    openLocks: []
+    openLocks: [],
+    discoveredSquares: [`${world.start.x},${world.start.y}`]
   };
 }
 
@@ -28,8 +29,52 @@ export function executeCommand(robot, command, world) {
     ...robot,
     inventory: [...robot.inventory],
     items: robot.items.map((item) => ({ ...item })),
-    openLocks: [...robot.openLocks]
+    openLocks: [...robot.openLocks],
+    discoveredSquares: [...robot.discoveredSquares]
   };
+
+  const reveal = (x, y) => {
+    const square = `${x},${y}`;
+    if (!nextRobot.discoveredSquares.includes(square)) nextRobot.discoveredSquares.push(square);
+  };
+
+  const sensors = world.sensors || {};
+  if (command === "peer" || command === "sense" || command === "flare") {
+    const isAvailable = command === "peer" ? sensors.peer
+      : command === "sense" ? sensors.sense
+        : Number.isInteger(sensors.flare) && sensors.flare > 0;
+    if (!isAvailable) return stop(nextRobot, "This sensing option is not available in this level.");
+
+    if (command === "peer") {
+      for (const direction of DIRECTIONS) {
+        const delta = DELTAS[direction];
+        let x = robot.x + delta.x;
+        let y = robot.y + delta.y;
+        while (x >= 0 && x < world.width && y >= 0 && y < world.height) {
+          reveal(x, y);
+          if (world.walls.some((wall) => wall.x === x && wall.y === y)) break;
+          x += delta.x;
+          y += delta.y;
+        }
+      }
+    } else if (command === "sense") {
+      for (let y = robot.y - 1; y <= robot.y + 1; y += 1) {
+        for (let x = robot.x - 1; x <= robot.x + 1; x += 1) {
+          if ((x !== robot.x || y !== robot.y) && x >= 0 && x < world.width
+              && y >= 0 && y < world.height) reveal(x, y);
+        }
+      }
+    } else {
+      const range = sensors.flare;
+      for (let y = robot.y - range; y <= robot.y + range; y += 1) {
+        for (let x = robot.x - range; x <= robot.x + range; x += 1) {
+          if ((x !== robot.x || y !== robot.y) && x >= 0 && x < world.width
+              && y >= 0 && y < world.height) reveal(x, y);
+        }
+      }
+    }
+    return { robot: nextRobot, stopped: false, message: "The robot scanned its surroundings." };
+  }
 
   if (command === "turnLeft" || command === "turnRight") {
     const turn = command === "turnLeft" ? -1 : 1;
@@ -53,6 +98,7 @@ export function executeCommand(robot, command, world) {
 
     nextRobot.x = nextX;
     nextRobot.y = nextY;
+    reveal(nextX, nextY);
     const enteredHazard = world.hazards.some((hazard) => hazard.x === nextX && hazard.y === nextY);
     if (enteredHazard) {
       return stop(nextRobot, "The robot stepped into a puddle. Execution stopped.");

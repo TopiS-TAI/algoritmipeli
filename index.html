@@ -35,6 +35,7 @@
               <h2 id="board-heading">Training grid</h2>
             </div>
             <span class="board-size" id="board-size"></span>
+            <span class="vision-mode" id="vision-mode" hidden></span>
           </div>
           <div class="board-wrap">
             <div id="game-board" class="game-board" role="grid" aria-label="Robot game board"></div>
@@ -97,6 +98,20 @@
                   </button>
                   <button class="turn-option" type="button" data-add-command="useItem">
                     <span aria-hidden="true">⚿</span> Use item
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                </div>
+                <div class="turn-options sensor-options" aria-label="Sensing commands">
+                  <button class="turn-option" type="button" data-add-command="peer" hidden>
+                    <span aria-hidden="true">✳</span> Peer
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                  <button class="turn-option" type="button" data-add-command="sense" hidden>
+                    <span aria-hidden="true">⊞</span> Sense
+                    <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
+                  </button>
+                  <button class="turn-option" type="button" data-add-command="flare" hidden>
+                    <span aria-hidden="true">◎</span> <span data-command-label>Flare</span>
                     <span class="drag-handle" data-drag-handle aria-hidden="true" title="Drag into the program">⠿</span>
                   </button>
                 </div>

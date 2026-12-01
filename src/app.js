@@ -6,7 +6,10 @@ const COMMANDS = {
   turnRight: { label: "Turn right", icon: "↷" },
   pickUp: { label: "Pick up", icon: "+" },
   dropItem: { label: "Drop item", icon: "↓" },
-  useItem: { label: "Use item", icon: "⚿" }
+  useItem: { label: "Use item", icon: "⚿" },
+  peer: { label: "Peer until a wall", icon: "✳" },
+  sense: { label: "See adjacent squares", icon: "⊞" },
+  flare: { label: "Sense nearby", icon: "◎" }
 };
 const COMMAND_DELAY_MS = 450;
 
@@ -65,22 +68,28 @@ function renderBoard() {
     row.setAttribute("role", "row");
     for (let x = 0; x < world.width; x += 1) {
       const isRobot = robot.x === x && robot.y === y;
-      const isGoal = world.goal.x === x && world.goal.y === y;
-      const isStart = world.start.x === x && world.start.y === y;
-      const isWall = wallPositions.has(`${x},${y}`);
-      const isHazard = world.hazards.some((hazard) => hazard.x === x && hazard.y === y);
-      const item = robot.items.find((candidate) => candidate.x === x && candidate.y === y);
-      const lock = world.locks.find((candidate) => candidate.x === x && candidate.y === y);
+      const position = `${x},${y}`;
+      const isVisible = !world.blind || robot.discoveredSquares.includes(position);
+      const isGoal = isVisible && world.goal.x === x && world.goal.y === y;
+      const isStart = isVisible && world.start.x === x && world.start.y === y;
+      const isWall = isVisible && wallPositions.has(position);
+      const isHazard = isVisible && world.hazards.some((hazard) => hazard.x === x && hazard.y === y);
+      const item = isVisible && robot.items.find((candidate) => candidate.x === x && candidate.y === y);
+      const lock = isVisible && world.locks.find((candidate) => candidate.x === x && candidate.y === y);
       const isLocked = lock && !robot.openLocks.includes(lock.id);
       const labels = [];
-      if (isStart) labels.push("Start");
-      if (isRobot) labels.push("Robot");
-      if (isGoal) labels.push("Goal");
-      if (isWall) labels.push("Wall");
-      if (isHazard) labels.push("Puddle");
-      if (item) labels.push(item.name);
-      if (isLocked) labels.push("Locked");
+      if (!isVisible) labels.push("Unexplored square");
+      else {
+        if (isStart) labels.push("Start");
+        if (isRobot) labels.push("Robot");
+        if (isGoal) labels.push("Goal");
+        if (isWall) labels.push("Wall");
+        if (isHazard) labels.push("Puddle");
+        if (item) labels.push(item.name);
+        if (isLocked) labels.push("Locked");
+      }
       const cell = createCell(labels.length ? labels.join(", ") : "Empty square", [
+        !isVisible && "cell-hidden",
         isStart && "cell-start",
         isGoal && "cell-goal",
         isWall && "cell-wall",
@@ -163,7 +172,7 @@ function renderProgram() {
 
     const label = document.createElement("span");
     label.className = "program-item-label";
-    label.textContent = COMMANDS[command].label;
+    label.textContent = getCommandLabel(command);
     item.append(dragHandle, icon, label);
 
     const moveUpButton = createItemButton("↑", "Move command up", index, "up");
@@ -186,6 +195,11 @@ function renderProgram() {
   stepCounterElement.textContent = `${program.length} ${program.length === 1 ? "step" : "steps"}`;
   clearButton.disabled = isRunning || program.length === 0;
   updateControlState();
+}
+
+function getCommandLabel(command) {
+  if (command === "flare") return `See ${world.sensors.flare} squares`;
+  return COMMANDS[command].label;
 }
 
 function createItemButton(text, label, index, action) {
@@ -482,6 +496,8 @@ function validateWorld(data) {
   if (data.items === undefined) data.items = [];
   if (data.locks === undefined) data.locks = [];
   if (data.inventorySlots === undefined) data.inventorySlots = 1;
+  if (data.blind === undefined) data.blind = false;
+  if (data.sensors === undefined) data.sensors = {};
 
   const validDirection = ["north", "east", "south", "west"].includes(data.start?.direction);
   const isInBounds = (point) => Number.isInteger(point?.x) && Number.isInteger(point?.y)
@@ -490,7 +506,13 @@ function validateWorld(data) {
       || data.height < 1 || !isInBounds(data.start) || !validDirection || !isInBounds(data.goal)
       || !Array.isArray(data.walls) || !Array.isArray(data.hazards)
       || !Array.isArray(data.items) || !Array.isArray(data.locks)
-      || !Number.isInteger(data.inventorySlots) || data.inventorySlots < 1) {
+      || !Number.isInteger(data.inventorySlots) || data.inventorySlots < 1
+      || typeof data.blind !== "boolean" || !data.sensors || typeof data.sensors !== "object"
+      || Array.isArray(data.sensors)
+      || (data.sensors.peer !== undefined && typeof data.sensors.peer !== "boolean")
+      || (data.sensors.sense !== undefined && typeof data.sensors.sense !== "boolean")
+      || (data.sensors.flare !== undefined
+        && (!Number.isInteger(data.sensors.flare) || data.sensors.flare < 1))) {
     throw new Error("The mission file has an invalid world definition.");
   }
   if (data.walls.some((wall) => !isInBounds(wall))
@@ -525,9 +547,20 @@ async function start() {
   missionTitleElement.textContent = world.title;
   missionDescriptionElement.textContent = world.description;
   boardSizeElement.textContent = `${world.width} × ${world.height}`;
+  const visionModeElement = document.querySelector("#vision-mode");
+  visionModeElement.hidden = !world.blind;
+  visionModeElement.textContent = world.blind ? "Blind level" : "";
   document.title = `Gridbound — ${world.title}`;
 
   document.querySelectorAll("[data-add-command]").forEach((button) => {
+    const command = button.dataset.addCommand;
+    if (command === "peer") button.hidden = !world.sensors.peer;
+    if (command === "sense") button.hidden = !world.sensors.sense;
+    if (command === "flare") {
+      button.hidden = !Number.isInteger(world.sensors.flare) || world.sensors.flare < 1;
+      const label = button.querySelector("[data-command-label]");
+      if (label) label.textContent = `Sense ${world.sensors.flare} squares`;
+    }
     button.addEventListener("click", () => addCommand(button.dataset.addCommand));
   });
   document.addEventListener("pointerdown", handleDragPointerDown);

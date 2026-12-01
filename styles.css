@@ -266,6 +266,16 @@ h2 {
   white-space: nowrap;
 }
 
+.vision-mode {
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #e8f4f2;
+  color: #267466;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .board-wrap {
   display: grid;
   min-height: 350px;
@@ -305,6 +315,12 @@ h2 {
   background: white;
   color: #40506a;
   font-size: clamp(18px, 3vw, 25px);
+}
+
+.cell-hidden {
+  border-color: #dce1ea;
+  background-color: #e9edf3;
+  background-image: repeating-linear-gradient(135deg, #e5e9f0 0 5px, #edf0f5 5px 10px);
 }
 
 .cell-start {
@@ -601,6 +617,30 @@ h2 {
   border-radius: 9px;
   font-size: 11px;
   font-weight: 600;
+}
+
+.turn-options .turn-option[hidden] {
+  display: none;
+}
+
+.sensor-options {
+  grid-template-columns: 1fr;
+}
+
+.sensor-options .turn-option {
+  justify-content: flex-start;
+  padding-left: 12px;
+  text-align: left;
+}
+
+.sensor-options .turn-option [data-drag-handle] {
+  margin-left: auto;
+  color: #a0a8b8;
+}
+
+.sensor-options .turn-option [data-command-label] {
+  color: var(--ink);
+  font-size: 11px;
 }
 
 .turn-option span {

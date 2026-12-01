@@ -4,6 +4,12 @@
   "description": "Pick up the red key, avoid the puddle, then unlock the goal.",
   "width": 12,
   "height": 12,
+  "blind": true,
+  "sensors": {
+    "peer": true,
+    "sense": true,
+    "flare": 1
+  },
   "start": {
     "x": 0,
     "y": 2,
