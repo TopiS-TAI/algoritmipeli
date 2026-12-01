@@ -12,6 +12,10 @@ const COMMANDS = {
   flare: { label: "Sense nearby", icon: "◎" }
 };
 const COMMAND_DELAY_MS = 450;
+const RUN_START_DELAY_MS = 100;
+const DRAG_THRESHOLD_PX = 8;
+const SUPPRESS_CLICK_DELAY_MS = 0;
+const DIRECTION_ROTATIONS = { north: 0, east: 90, south: 180, west: 270 };
 
 const boardElement = document.querySelector("#game-board");
 const boardSizeElement = document.querySelector("#board-size");
@@ -38,13 +42,20 @@ let program = [];
 let currentStep = 0;
 let isRunning = false;
 let executionStopped = false;
-let runTimer;
 let dragSession;
 let suppressClickCommand;
 
 function setStatus(message, state = "neutral") {
   statusElement.textContent = message;
   statusElement.dataset.state = state;
+}
+
+function positionKey(x, y) {
+  return `${x},${y}`;
+}
+
+function indexWorldEntries(entries) {
+  return new Map(entries.map((entry) => [positionKey(entry.x, entry.y), entry]));
 }
 
 function createCell(label, className = "") {
@@ -61,21 +72,24 @@ function renderBoard() {
   boardElement.setAttribute("aria-rowcount", world.height);
   boardElement.setAttribute("aria-colcount", world.width);
 
-  const wallPositions = new Set(world.walls.map(({ x, y }) => `${x},${y}`));
+  const wallPositions = new Set(world.walls.map(({ x, y }) => positionKey(x, y)));
+  const hazardPositions = indexWorldEntries(world.hazards);
+  const itemPositions = indexWorldEntries(robot.items);
+  const lockPositions = indexWorldEntries(world.locks);
   for (let y = 0; y < world.height; y += 1) {
     const row = document.createElement("div");
     row.className = "board-row";
     row.setAttribute("role", "row");
     for (let x = 0; x < world.width; x += 1) {
       const isRobot = robot.x === x && robot.y === y;
-      const position = `${x},${y}`;
+      const position = positionKey(x, y);
       const isVisible = !world.blind || robot.discoveredSquares.includes(position);
       const isGoal = isVisible && world.goal.x === x && world.goal.y === y;
       const isStart = isVisible && world.start.x === x && world.start.y === y;
       const isWall = isVisible && wallPositions.has(position);
-      const isHazard = isVisible && world.hazards.some((hazard) => hazard.x === x && hazard.y === y);
-      const item = isVisible && robot.items.find((candidate) => candidate.x === x && candidate.y === y);
-      const lock = isVisible && world.locks.find((candidate) => candidate.x === x && candidate.y === y);
+      const isHazard = isVisible && hazardPositions.has(position);
+      const item = isVisible ? itemPositions.get(position) : undefined;
+      const lock = isVisible ? lockPositions.get(position) : undefined;
       const isLocked = lock && !robot.openLocks.includes(lock.id);
       const labels = [];
       if (!isVisible) labels.push("Unexplored square");
@@ -104,8 +118,7 @@ function renderBoard() {
         robotIcon.className = "robot";
         robotIcon.setAttribute("aria-hidden", "true");
         robotIcon.textContent = "▲";
-        const rotation = { north: 0, east: 90, south: 180, west: 270 }[robot.direction];
-        robotIcon.style.transform = `rotate(${rotation}deg)`;
+        robotIcon.style.transform = `rotate(${DIRECTION_ROTATIONS[robot.direction]}deg)`;
         cell.append(robotIcon);
       } else if (isWall) {
         const wallIcon = document.createElement("span");
@@ -241,10 +254,14 @@ function insertCommand(command, index) {
   setStatus("Command added. Arrange your steps, then run the program.");
 }
 
-function resetRobot() {
+function resetExecution() {
   robot = createRobotState(world);
   currentStep = 0;
   executionStopped = false;
+}
+
+function resetRobot() {
+  resetExecution();
   renderBoard();
   renderProgram();
   setStatus("Robot reset. Your program is ready to run.");
@@ -298,10 +315,10 @@ function runProgram() {
       renderProgram();
       return;
     }
-    runTimer = window.setTimeout(runNextStep, COMMAND_DELAY_MS);
+    window.setTimeout(runNextStep, COMMAND_DELAY_MS);
   };
 
-  runTimer = window.setTimeout(runNextStep, 100);
+  window.setTimeout(runNextStep, RUN_START_DELAY_MS);
 }
 
 function handleProgramAction(event) {
@@ -312,17 +329,13 @@ function handleProgramAction(event) {
   const action = button.dataset.action;
   if (action === "remove") {
     program.splice(index, 1);
-    currentStep = 0;
-    executionStopped = false;
-    robot = createRobotState(world);
+    resetExecution();
     setStatus("Command removed. The robot has been reset.");
   } else {
     const targetIndex = action === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= program.length) return;
     [program[index], program[targetIndex]] = [program[targetIndex], program[index]];
-    currentStep = 0;
-    executionStopped = false;
-    robot = createRobotState(world);
+    resetExecution();
     setStatus("Program order changed. The robot has been reset.");
   }
   renderBoard();
@@ -414,7 +427,7 @@ function handleDragPointerMove(event) {
   session.y = event.clientY;
   if (!session.started) {
     const distance = Math.hypot(session.x - session.startX, session.y - session.startY);
-    if (distance < 8) return;
+    if (distance < DRAG_THRESHOLD_PX) return;
 
     session.started = true;
     session.element.classList.add("dragging");
@@ -440,7 +453,7 @@ function finishDrag(event, cancelled = false) {
       suppressClickCommand = session.command;
       window.setTimeout(() => {
         suppressClickCommand = null;
-      }, 0);
+      }, SUPPRESS_CLICK_DELAY_MS);
     }
   }
 

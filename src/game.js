@@ -6,6 +6,32 @@ const DELTAS = {
   west: { x: -1, y: 0 }
 };
 
+function positionKey({ x, y }) {
+  return `${x},${y}`;
+}
+
+function sameSquare(first, second) {
+  return first.x === second.x && first.y === second.y;
+}
+
+function isInBounds(world, point) {
+  return point.x >= 0 && point.x < world.width
+    && point.y >= 0 && point.y < world.height;
+}
+
+function findAt(entries, point) {
+  return entries.find((entry) => sameSquare(entry, point));
+}
+
+function forEachInBounds(world, center, range, callback) {
+  for (let y = center.y - range; y <= center.y + range; y += 1) {
+    for (let x = center.x - range; x <= center.x + range; x += 1) {
+      const point = { x, y };
+      if (isInBounds(world, point)) callback(point);
+    }
+  }
+}
+
 function stop(robot, message) {
   return { robot, stopped: true, message };
 }
@@ -34,7 +60,7 @@ export function executeCommand(robot, command, world) {
   };
 
   const reveal = (x, y) => {
-    const square = `${x},${y}`;
+    const square = positionKey({ x, y });
     if (!nextRobot.discoveredSquares.includes(square)) nextRobot.discoveredSquares.push(square);
   };
 
@@ -57,21 +83,11 @@ export function executeCommand(robot, command, world) {
           y += delta.y;
         }
       }
-    } else if (command === "sense") {
-      for (let y = robot.y - 1; y <= robot.y + 1; y += 1) {
-        for (let x = robot.x - 1; x <= robot.x + 1; x += 1) {
-          if ((x !== robot.x || y !== robot.y) && x >= 0 && x < world.width
-              && y >= 0 && y < world.height) reveal(x, y);
-        }
-      }
     } else {
-      const range = sensors.flare;
-      for (let y = robot.y - range; y <= robot.y + range; y += 1) {
-        for (let x = robot.x - range; x <= robot.x + range; x += 1) {
-          if ((x !== robot.x || y !== robot.y) && x >= 0 && x < world.width
-              && y >= 0 && y < world.height) reveal(x, y);
-        }
-      }
+      const range = command === "sense" ? 1 : sensors.flare;
+      forEachInBounds(world, robot, range, ({ x, y }) => {
+        if (x !== robot.x || y !== robot.y) reveal(x, y);
+      });
     }
     return { robot: nextRobot, stopped: false, message: "The robot scanned its surroundings." };
   }
@@ -87,10 +103,11 @@ export function executeCommand(robot, command, world) {
     const delta = DELTAS[robot.direction];
     const nextX = robot.x + delta.x;
     const nextY = robot.y + delta.y;
-    const isOutsideWorld = nextX < 0 || nextX >= world.width || nextY < 0 || nextY >= world.height;
-    const hitsWall = world.walls.some((wall) => wall.x === nextX && wall.y === nextY);
+    const nextPosition = { x: nextX, y: nextY };
+    const isOutsideWorld = !isInBounds(world, nextPosition);
+    const hitsWall = findAt(world.walls, nextPosition) !== undefined;
     const lockedSquare = world.locks.find((lock) =>
-      lock.x === nextX && lock.y === nextY && !nextRobot.openLocks.includes(lock.id));
+      sameSquare(lock, nextPosition) && !nextRobot.openLocks.includes(lock.id));
 
     if (isOutsideWorld || hitsWall || lockedSquare) {
       return stop(nextRobot, "The robot is blocked. Try a different route or unlock the square.");
@@ -99,7 +116,7 @@ export function executeCommand(robot, command, world) {
     nextRobot.x = nextX;
     nextRobot.y = nextY;
     reveal(nextX, nextY);
-    const enteredHazard = world.hazards.some((hazard) => hazard.x === nextX && hazard.y === nextY);
+    const enteredHazard = findAt(world.hazards, nextPosition) !== undefined;
     if (enteredHazard) {
       return stop(nextRobot, "The robot stepped into a puddle. Execution stopped.");
     }
@@ -107,7 +124,7 @@ export function executeCommand(robot, command, world) {
   }
 
   if (command === "pickUp") {
-    const itemIndex = nextRobot.items.findIndex((item) => item.x === robot.x && item.y === robot.y);
+    const itemIndex = nextRobot.items.findIndex((item) => sameSquare(item, robot));
     if (itemIndex === -1) return stop(nextRobot, "There is no item here to pick up.");
     if (nextRobot.inventory.length >= world.inventorySlots) {
       return stop(nextRobot, "The robot's inventory is full.");
@@ -120,7 +137,7 @@ export function executeCommand(robot, command, world) {
     if (nextRobot.inventory.length === 0) {
       return stop(nextRobot, "There is no item to drop.");
     }
-    if (nextRobot.items.some((item) => item.x === robot.x && item.y === robot.y)) {
+    if (findAt(nextRobot.items, robot) !== undefined) {
       return stop(nextRobot, "There is already an item on this square.");
     }
     const item = nextRobot.inventory.pop();
